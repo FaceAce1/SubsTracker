@@ -115,7 +115,8 @@ export async function handleCloudBackupRoutes(request, env, path) {
       const result = await restoreFromCloudBackup(env, {
         file: body.file,
         mode: body.mode === 'replace' ? 'replace' : 'merge',
-        includeSecrets: body.includeSecrets === true
+        includeSecrets: body.includeSecrets === true,
+        password: typeof body.password === 'string' ? body.password : ''
       });
 
       return json({

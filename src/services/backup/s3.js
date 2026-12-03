@@ -37,7 +37,10 @@ export function normalizeS3Config(raw = {}) {
   }
 
   const bucket = String(raw.bucket || '').trim();
-  if (!bucket) throw s3Error('请填写 S3 Bucket', 400);
+  if (!bucket) throw s3Error('请填写 S3 桶名称', 400);
+  if (bucket.includes('/') || bucket.includes('\\')) {
+    throw s3Error('桶名称不能包含 / 或 \\，子目录请填到「对象前缀」', 400);
+  }
 
   const accessKeyId = String(raw.accessKeyId || '').trim();
   if (!accessKeyId) throw s3Error('请填写 S3 Access Key ID', 400);
@@ -232,7 +235,7 @@ export async function putObject(config, fileName, body, contentType = 'applicati
   const key = objectKey(config, fileName);
   const response = await signedRequest(config, 'PUT', objectUrl(config, key), body, contentType);
   if (![200, 201, 204].includes(response.status)) {
-    throw s3Error(`S3 上传失败: HTTP ${response.status}`, 502);
+    throw await describeFailure('S3 上传失败', response);
   }
   return key;
 }
@@ -244,6 +247,28 @@ function decodeXml(value) {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/g, "'");
+}
+
+/**
+ * 把 S3 错误响应体里的 Code / Message 抽出来，便于定位 403 是权限还是签名
+ * @param {string} action
+ * @param {Response} response
+ */
+async function describeFailure(action, response) {
+  let detail = '';
+  try {
+    const text = await response.text();
+    const code = text.match(/<(?:[^\s:>]+:)?Code\b[^>]*>([\s\S]*?)<\/(?:[^\s:>]+:)?Code>/i);
+    const message = text.match(/<(?:[^\s:>]+:)?Message\b[^>]*>([\s\S]*?)<\/(?:[^\s:>]+:)?Message>/i);
+    if (code) {
+      detail = decodeXml(code[1].trim()) + (message ? `: ${decodeXml(message[1].trim())}` : '');
+    } else if (text) {
+      detail = text.replace(/<[^>]*>/g, ' ').trim().slice(0, 120);
+    }
+  } catch {
+    /* 响应体读不出来就只报状态码 */
+  }
+  return s3Error(`${action}: HTTP ${response.status}${detail ? `（${detail}）` : ''}`, 502);
 }
 
 /**
@@ -263,7 +288,7 @@ export async function listObjects(config) {
 
     const response = await signedRequest(config, 'GET', url);
     if (!response.ok) {
-      throw s3Error(`列出 S3 备份失败: HTTP ${response.status}`, 502);
+      throw await describeFailure('列出 S3 备份失败', response);
     }
 
     const xml = await response.text();
@@ -297,7 +322,7 @@ export async function listObjects(config) {
 export async function getObject(config, key) {
   const response = await signedRequest(config, 'GET', objectUrl(config, key));
   if (!response.ok) {
-    throw s3Error(`读取 S3 备份失败: HTTP ${response.status}`, 502);
+    throw await describeFailure('读取 S3 备份失败', response);
   }
   return response.text();
 }
@@ -310,7 +335,7 @@ export async function getObject(config, key) {
 export async function deleteObject(config, key) {
   const response = await signedRequest(config, 'DELETE', objectUrl(config, key));
   if (![200, 204, 404].includes(response.status)) {
-    throw s3Error(`删除 S3 备份失败: HTTP ${response.status}`, 502);
+    throw await describeFailure('删除 S3 备份失败', response);
   }
 }
 

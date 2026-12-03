@@ -13,6 +13,11 @@ import { getConfig } from '../../data/config.js';
 import { getKVJson, putKVJson } from '../../data/kv.js';
 import { getNowInTimezone } from '../../core/time.js';
 import { buildBackupPayload, applyBackupPayload } from './payload.js';
+import {
+  decryptBackupText,
+  encryptBackupText,
+  isEncryptedBackup
+} from './crypto.js';
 import * as webdav from './webdav.js';
 import * as s3 from './s3.js';
 
@@ -28,6 +33,8 @@ export const CLOUD_BACKUP_FIELDS = [
   'BACKUP_WEEKLY_DAY',
   'BACKUP_RETENTION',
   'BACKUP_INCLUDE_SECRETS',
+  'BACKUP_ENCRYPT',
+  'BACKUP_ENCRYPT_PASSWORD',
   'WEBDAV_URL',
   'WEBDAV_USERNAME',
   'WEBDAV_PASSWORD',
@@ -209,13 +216,21 @@ export async function runCloudBackup(env, options = {}) {
   const config = mergeCloudBackupOverrides(await getConfig(env), options.overrides);
   const provider = providerOf(config);
   const includeSecrets = config.BACKUP_INCLUDE_SECRETS === true;
+  const encrypt = config.BACKUP_ENCRYPT === true;
   const trigger = options.trigger || 'manual';
   const now = options.now instanceof Date ? options.now : new Date();
 
   try {
     const payload = await buildBackupPayload(env, { includeSecrets, now });
     const fileName = buildBackupFileName(config, now);
-    const body = JSON.stringify(payload, null, 2);
+    let body = JSON.stringify(payload, null, 2);
+
+    if (encrypt) {
+      if (!config.BACKUP_ENCRYPT_PASSWORD) {
+        throw backupError('已开启备份加密，请先在配置页设置加密密码', 400);
+      }
+      body = await encryptBackupText(body, config.BACKUP_ENCRYPT_PASSWORD);
+    }
 
     let file;
     if (provider === 's3') {
@@ -234,7 +249,7 @@ export async function runCloudBackup(env, options = {}) {
     await saveCloudBackupState(env, {
       lastRunAt: payload.exportedAt,
       lastStatus: 'success',
-      lastMessage: '备份成功',
+      lastMessage: encrypt ? '备份成功（已加密）' : '备份成功',
       lastFile: fileName,
       lastSize: body.length,
       lastProvider: provider,
@@ -249,6 +264,7 @@ export async function runCloudBackup(env, options = {}) {
       size: body.length,
       at: payload.exportedAt,
       trigger,
+      encrypted: encrypt,
       pruned
     };
   } catch (error) {
@@ -286,7 +302,7 @@ export async function testCloudBackupTarget(env, overrides) {
 /**
  * 从远端备份恢复
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
- * @param {{ file: string, mode?: 'merge'|'replace', includeSecrets?: boolean }} options
+ * @param {{ file: string, mode?: 'merge'|'replace', includeSecrets?: boolean, password?: string }} options
  */
 export async function restoreFromCloudBackup(env, options) {
   const file = String(options.file || '').trim();
@@ -314,12 +330,24 @@ export async function restoreFromCloudBackup(env, options) {
     throw backupError('备份文件不是合法 JSON', 400);
   }
 
+  let encrypted = false;
+  if (isEncryptedBackup(backup)) {
+    encrypted = true;
+    const password = String(options.password || '') || config.BACKUP_ENCRYPT_PASSWORD || '';
+    const plaintext = await decryptBackupText(backup, password);
+    try {
+      backup = JSON.parse(plaintext);
+    } catch {
+      throw backupError('解密后的备份内容不是合法 JSON', 400);
+    }
+  }
+
   const stats = await applyBackupPayload(env, backup, {
     mode: options.mode,
     includeSecrets: options.includeSecrets === true
   });
 
-  return { file: target.name, ...stats };
+  return { file: target.name, encrypted, ...stats };
 }
 
 /**
@@ -338,6 +366,9 @@ export async function getCloudBackupStatus(env) {
     weeklyDay: Number(config.BACKUP_WEEKLY_DAY) || 1,
     retention: Number(config.BACKUP_RETENTION) || 7,
     includeSecrets: config.BACKUP_INCLUDE_SECRETS === true,
+    encrypt: config.BACKUP_ENCRYPT === true,
+    encryptPasswordConfigured:
+      typeof config.BACKUP_ENCRYPT_PASSWORD === 'string' && config.BACKUP_ENCRYPT_PASSWORD.length > 0,
     webdav: {
       url: config.WEBDAV_URL || '',
       username: config.WEBDAV_USERNAME || '',

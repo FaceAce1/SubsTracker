@@ -22,7 +22,9 @@ const SECRET_FIELDS = [
   'WPUSH_APIKEY',
   // 云端备份凭证
   'WEBDAV_PASSWORD',
-  'S3_SECRET_ACCESS_KEY'
+  'S3_SECRET_ACCESS_KEY',
+  // 备份文件加密口令
+  'BACKUP_ENCRYPT_PASSWORD'
 ];
 
 export { SECRET_FIELDS };

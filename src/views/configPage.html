@@ -782,6 +782,23 @@
                 <input type="checkbox" id="backupIncludeSecrets" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
                 <span class="ml-2 text-sm text-gray-700">备份中包含 Token / 密码等敏感配置</span>
               </label>
+
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="backupEncrypt" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                <span class="ml-2 text-sm text-gray-700">加密备份文件（AES-256-GCM，恢复时需要密码）</span>
+              </label>
+
+              <div>
+                <label for="backupEncryptPassword" class="block text-sm font-medium text-gray-700">
+                  加密密码
+                  <span id="BACKUP_ENCRYPT_PASSWORDStatus" class="ml-2 text-xs font-normal text-gray-500">未配置</span>
+                </label>
+                <div class="flex gap-2 mt-1">
+                  <input type="password" id="backupEncryptPassword" placeholder="留空 = 不修改" class="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                  <button type="button" id="clearBackupEncryptPassword" class="px-3 py-2 text-xs rounded-md border border-red-300 text-red-600 hover:bg-red-50">清空</button>
+                </div>
+                <p class="mt-1 text-xs text-gray-500">密码不会随备份导出；忘记密码将无法恢复加密备份</p>
+              </div>
             </div>
           </div>
 
@@ -820,28 +837,31 @@
             <h4 class="text-sm font-semibold text-gray-700 mb-3"><i class="fas fa-database mr-1"></i>S3 配置</h4>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label for="s3Endpoint" class="block text-sm font-medium text-gray-700">Endpoint</label>
-                <input type="text" id="s3Endpoint" placeholder="https://<accountid>.r2.cloudflarestorage.com" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                <label for="s3Endpoint" class="block text-sm font-medium text-gray-700">服务地址（Endpoint）</label>
+                <input type="text" id="s3Endpoint" placeholder="https://<账户ID>.r2.cloudflarestorage.com" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                <p class="mt-1 text-xs text-gray-500">只填域名，不要带桶名或路径</p>
               </div>
               <div>
-                <label for="s3Bucket" class="block text-sm font-medium text-gray-700">Bucket</label>
+                <label for="s3Bucket" class="block text-sm font-medium text-gray-700">桶名称（Bucket）</label>
                 <input type="text" id="s3Bucket" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                <p class="mt-1 text-xs text-gray-500">只填桶名，不能带 /；子目录写到对象前缀</p>
               </div>
               <div>
-                <label for="s3Region" class="block text-sm font-medium text-gray-700">Region</label>
+                <label for="s3Region" class="block text-sm font-medium text-gray-700">区域（Region）</label>
                 <input type="text" id="s3Region" placeholder="R2 填 auto；AWS 填真实 region" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
               </div>
               <div>
                 <label for="s3Prefix" class="block text-sm font-medium text-gray-700">对象前缀</label>
                 <input type="text" id="s3Prefix" placeholder="SubsTracker" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                <p class="mt-1 text-xs text-gray-500">相当于存放备份的目录，可留空</p>
               </div>
               <div>
-                <label for="s3AccessKeyId" class="block text-sm font-medium text-gray-700">Access Key ID</label>
+                <label for="s3AccessKeyId" class="block text-sm font-medium text-gray-700">访问密钥 ID（Access Key ID）</label>
                 <input type="text" id="s3AccessKeyId" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
               </div>
               <div>
                 <label for="s3SecretAccessKey" class="block text-sm font-medium text-gray-700">
-                  Secret Access Key
+                  私密访问密钥（Secret Access Key）
                   <span id="S3_SECRET_ACCESS_KEYStatus" class="ml-2 text-xs font-normal text-gray-500">未配置</span>
                 </label>
                 <div class="flex gap-2 mt-1">
@@ -852,7 +872,7 @@
             </div>
             <label class="inline-flex items-center mt-4 cursor-pointer">
               <input type="checkbox" id="s3PathStyle" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" checked>
-              <span class="ml-2 text-sm text-gray-700">Path-style 寻址（R2 / MinIO 一般勾选；AWS 可用 virtual-hosted）</span>
+              <span class="ml-2 text-sm text-gray-700">路径寻址（Path-style）：R2 / MinIO 通常勾选；AWS S3 可取消，改用虚拟主机寻址</span>
             </label>
           </div>
         </div>
@@ -1003,6 +1023,7 @@
       setSecretStatus('PUSHPLUS_TOKEN', cfg.PUSHPLUS_TOKEN ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('WPUSH_APIKEY', cfg.WPUSH_APIKEY ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('WEBDAV_PASSWORD', cfg.WEBDAV_PASSWORD ? '已配置（已隐藏）' : '未配置');
+      setSecretStatus('BACKUP_ENCRYPT_PASSWORD', cfg.BACKUP_ENCRYPT_PASSWORD ? '已配置（已隐藏）' : '未配置');
       setSecretStatus('S3_SECRET_ACCESS_KEY', cfg.S3_SECRET_ACCESS_KEY ? '已配置（已隐藏）' : '未配置');
     }
 
@@ -1104,7 +1125,8 @@
           PUSHPLUS_TOKEN: config.PUSHPLUS_TOKEN_CONFIGURED === true,
           WPUSH_APIKEY: config.WPUSH_APIKEY_CONFIGURED === true,
           WEBDAV_PASSWORD: config.WEBDAV_PASSWORD_CONFIGURED === true,
-          S3_SECRET_ACCESS_KEY: config.S3_SECRET_ACCESS_KEY_CONFIGURED === true
+          S3_SECRET_ACCESS_KEY: config.S3_SECRET_ACCESS_KEY_CONFIGURED === true,
+          BACKUP_ENCRYPT_PASSWORD: config.BACKUP_ENCRYPT_PASSWORD_CONFIGURED === true
         };
 
         updateAllSecretStatus();
@@ -1121,6 +1143,8 @@
           document.getElementById('backupWeeklyDay').value = String(Number(config.BACKUP_WEEKLY_DAY) || 1);
           document.getElementById('backupRetention').value = Number(config.BACKUP_RETENTION) || 7;
           document.getElementById('backupIncludeSecrets').checked = config.BACKUP_INCLUDE_SECRETS === true;
+          document.getElementById('backupEncrypt').checked = config.BACKUP_ENCRYPT === true;
+          document.getElementById('backupEncryptPassword').value = '';
 
           document.getElementById('webdavUrl').value = config.WEBDAV_URL || '';
           document.getElementById('webdavUsername').value = config.WEBDAV_USERNAME || '';
@@ -1364,6 +1388,8 @@
         BACKUP_WEEKLY_DAY: Number(document.getElementById('backupWeeklyDay').value) || 1,
         BACKUP_RETENTION: Number(document.getElementById('backupRetention').value) || 7,
         BACKUP_INCLUDE_SECRETS: document.getElementById('backupIncludeSecrets').checked === true,
+        BACKUP_ENCRYPT: document.getElementById('backupEncrypt').checked === true,
+        BACKUP_ENCRYPT_PASSWORD: document.getElementById('backupEncryptPassword').value,
         WEBDAV_URL: document.getElementById('webdavUrl').value.trim(),
         WEBDAV_USERNAME: document.getElementById('webdavUsername').value.trim(),
         // 留空 = 不修改；要清空走 CLEAR_SECRET_FIELDS
@@ -1670,8 +1696,10 @@
       if (document.getElementById('clearWpushApikey')) wireClearSecretButton('clearWpushApikey', 'wpushApikey', 'WPUSH_APIKEY');
       wireSecretInput('webdavPassword', 'WEBDAV_PASSWORD');
       wireSecretInput('s3SecretAccessKey', 'S3_SECRET_ACCESS_KEY');
+      wireSecretInput('backupEncryptPassword', 'BACKUP_ENCRYPT_PASSWORD');
       wireClearSecretButton('clearWebdavPassword', 'webdavPassword', 'WEBDAV_PASSWORD');
       wireClearSecretButton('clearS3SecretAccessKey', 's3SecretAccessKey', 'S3_SECRET_ACCESS_KEY');
+      wireClearSecretButton('clearBackupEncryptPassword', 'backupEncryptPassword', 'BACKUP_ENCRYPT_PASSWORD');
 
       loadConfig();
 

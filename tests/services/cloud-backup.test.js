@@ -189,7 +189,10 @@ describe('WebDAV 客户端', () => {
 describe('S3 客户端', () => {
   it('校验必填项', () => {
     expect(() => s3.normalizeS3Config({ endpoint: '', bucket: 'b' })).toThrow(/Endpoint/);
-    expect(() => s3.normalizeS3Config({ endpoint: 'https://e.com', bucket: '' })).toThrow(/Bucket/);
+    expect(() => s3.normalizeS3Config({ endpoint: 'https://e.com', bucket: '' })).toThrow(/桶名称/);
+    expect(() =>
+      s3.normalizeS3Config({ endpoint: 'https://e.com', bucket: 'bucket/sub/dir' })
+    ).toThrow(/桶名称不能包含/);
     expect(() =>
       s3.normalizeS3Config({ endpoint: 'https://e.com', bucket: 'b', accessKeyId: 'a', secretAccessKey: '' })
     ).toThrow(/Secret/);
@@ -427,6 +430,69 @@ describe('定时备份', () => {
     installFetchMock();
     const notMonday = await maybeRunScheduledBackup(env, new Date('2026-12-03T19:00:00.000Z'));
     expect(notMonday.reason).toBe('weekday-mismatch');
+  });
+});
+
+describe('加密备份（AES-256-GCM）', () => {
+  it('开启加密但没设密码时直接报错', async () => {
+    await seedConfig({ BACKUP_ENCRYPT: true, BACKUP_ENCRYPT_PASSWORD: '' });
+    installFetchMock();
+    await expect(runCloudBackup(env, { trigger: 'manual' })).rejects.toThrow(/加密密码/);
+  });
+
+  it('上传内容是加密信封，且恢复时用保存的密码解密', async () => {
+    await seedConfig({
+      BACKUP_PROVIDER: 'webdav',
+      BACKUP_ENCRYPT: true,
+      BACKUP_ENCRYPT_PASSWORD: 'backup-pass-123',
+      BACKUP_RETENTION: 2
+    });
+
+    let uploaded = '';
+    const fileName = 'substracker-backup-20261203-110000.json';
+    const href = `${WEBDAV_BASE}/SubsTracker/${fileName}`;
+    installFetchMock({
+      PUT: ({ body }) => {
+        uploaded = String(body);
+        return new Response('', { status: 201 });
+      },
+      PROPFIND: () =>
+        new Response(propfindXml([{ href, size: uploaded.length, modified: 'Wed, 03 Dec 2026 03:00:00 GMT' }]), {
+          status: 207
+        }),
+      GET: () => new Response(uploaded, { status: 200 })
+    });
+
+    const result = await runCloudBackup(env, {
+      trigger: 'manual',
+      now: new Date('2026-12-03T03:00:00.000Z')
+    });
+    expect(result.encrypted).toBe(true);
+    expect(result.file).toBe(fileName);
+
+    const envelope = JSON.parse(uploaded);
+    expect(envelope.format).toBe('substracker-backup-encrypted');
+    expect(uploaded).not.toContain('super-secret-token');
+
+    const restored = await restoreFromCloudBackup(env, { file: fileName, mode: 'merge' });
+    expect(restored.encrypted).toBe(true);
+  });
+
+  it('密码不对时恢复失败并提示密码问题', async () => {
+    await seedConfig({ BACKUP_ENCRYPT: true });
+    const { encryptBackupText } = await import('../../src/services/backup/crypto.js');
+    const envelope = await encryptBackupText('{"format":"substracker-backup","subscriptions":[]}', 'right-pass');
+
+    const fileName = 'substracker-backup-20261203-110000.json';
+    const href = `${WEBDAV_BASE}/SubsTracker/${fileName}`;
+    installFetchMock({
+      PROPFIND: () => new Response(propfindXml([{ href, size: 10, modified: 'Wed, 03 Dec 2026 03:00:00 GMT' }]), { status: 207 }),
+      GET: () => new Response(envelope, { status: 200 })
+    });
+
+    await expect(
+      restoreFromCloudBackup(env, { file: fileName, mode: 'merge', password: 'wrong-pass' })
+    ).rejects.toThrow(/解密失败/);
   });
 });
 

@@ -187,6 +187,13 @@ async function handleUpdateConfig(request, env) {
         'BACKUP_INCLUDE_SECRETS',
         config.BACKUP_INCLUDE_SECRETS
       ),
+      BACKUP_ENCRYPT: pickBoolean(newConfig, 'BACKUP_ENCRYPT', config.BACKUP_ENCRYPT),
+      BACKUP_ENCRYPT_PASSWORD: mergeSecretField(
+        config,
+        newConfig,
+        'BACKUP_ENCRYPT_PASSWORD',
+        clearSecretFields
+      ),
       WEBDAV_URL: pickString(newConfig, 'WEBDAV_URL', config.WEBDAV_URL || ''),
       WEBDAV_USERNAME: pickString(newConfig, 'WEBDAV_USERNAME', config.WEBDAV_USERNAME || ''),
       WEBDAV_PASSWORD: mergeSecretField(config, newConfig, 'WEBDAV_PASSWORD', clearSecretFields),

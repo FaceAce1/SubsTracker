@@ -28,9 +28,19 @@ describe('config page cloud backup UI', () => {
   it('密码输入接入脱敏状态与清空按钮', () => {
     expect(configPage).toContain('WEBDAV_PASSWORDStatus');
     expect(configPage).toContain('S3_SECRET_ACCESS_KEYStatus');
+    expect(configPage).toContain('BACKUP_ENCRYPT_PASSWORDStatus');
     expect(configPage).toMatch(/wireSecretInput\('webdavPassword', 'WEBDAV_PASSWORD'\)/);
     expect(configPage).toMatch(/wireClearSecretButton\('clearWebdavPassword'/);
     expect(configPage).toMatch(/wireClearSecretButton\('clearS3SecretAccessKey'/);
+    expect(configPage).toMatch(/wireClearSecretButton\('clearBackupEncryptPassword'/);
+  });
+
+  it('包含备份加密开关、密码输入与中文易错点提示', () => {
+    expect(configPage).toContain('id="backupEncrypt"');
+    expect(configPage).toContain('id="backupEncryptPassword"');
+    expect(configPage).toContain('BACKUP_ENCRYPT_PASSWORD');
+    expect(configPage).toContain('只填桶名，不能带 /');
+    expect(configPage).toContain('路径寻址');
   });
 
   it('调用云端备份接口并按存储类型切换表单', () => {

@@ -201,10 +201,11 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 | --- | --- |
 | 存储类型 | `WebDAV` 或 `S3 兼容对象存储`（AWS S3 / Cloudflare R2 / MinIO / 阿里云 OSS 等） |
 | WebDAV | 服务器地址、用户名、**密码**、远程目录（不存在会自动 `MKCOL` 创建） |
-| S3 | Endpoint、Bucket、Region（R2 填 `auto`，AWS 填真实 region）、Access Key ID、**Secret Access Key**、对象前缀、Path-style 开关 |
+| S3 | Endpoint（只填域名，不带桶名/路径）、桶名称（**不能带 `/`**，子目录写到对象前缀）、Region（R2 填 `auto`，AWS 填真实 region）、Access Key ID、**Secret Access Key**、对象前缀、路径寻址开关 |
 | 频率 | 关闭 / 每天 / 每周，配合「执行小时（0–23，按系统时区）」与「每周几」 |
 | 保留份数 | 超出后自动删除最旧的备份（1–60） |
 | 敏感配置 | 默认不写入 Token / 密码；勾选后才随备份上传（明文 JSON，落到第三方存储） |
+| 加密 | 勾选后备份文件整体用 **AES-256-GCM** 加密（PBKDF2-SHA256 派生密钥），需填加密密码；恢复时必须提供同一密码 |
 
 - 密码 / Secret Key 只存服务端，接口只返回「是否已配置」，表单留空表示**不修改**，点「清空」才会真的清掉。
 - 保存后可在下方「数据备份与恢复」里：**测试连接**、**立即备份**、**刷新备份列表**、按文件 **合并恢复 / 覆盖恢复**。
@@ -212,6 +213,18 @@ Cloudflare Dashboard → **Workers & Pages → KV** → 打开 `SUBSCRIPTIONS_KV
 - 定时备份复用每小时整点的 Cron，只在「时区 + 小时 + 周期」都匹配时才真正上传，同一天只跑一次。
 
 文件名固定为 `substracker-backup-YYYYMMDD-HHmmss.json`，恢复时只接受该前缀的文件，避免误读同目录下其它对象。
+
+**关于加密**：勾选「加密备份文件」并填好密码后，上传到 WebDAV / S3 的仍是同名 `.json`，但内容是一个加密信封：
+
+```json
+{"format":"substracker-backup-encrypted","version":1,"cipher":"AES-256-GCM",
+ "kdf":{"name":"PBKDF2-SHA256","iterations":100000,"salt":"..."},"iv":"...","data":"..."}
+```
+
+- 明文不落盘、不上传；对象列表、保留份数清理等逻辑完全不变。
+- 恢复时优先用请求里传的密码，否则用服务器保存的加密密码；两者都没有会直接提示「该备份已加密，请先填写备份密码」。
+- **密码丢失 = 备份永久无法恢复**；换密码后旧备份需要用旧密码才能解开，请自行保存历史密码。
+- 加密密码同样是只存服务端的敏感字段，接口只返回是否已配置。
 
 ---
 
