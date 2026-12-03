@@ -41,7 +41,27 @@ const DEFAULT_CONFIG = {
   NTFY_TOKEN: '',
   WPUSH_APIKEY: '',
   WPUSH_CHANNEL: '',
-  WPUSH_TOPIC_CODE: ''
+  WPUSH_TOPIC_CODE: '',
+
+  // 云端备份（WebDAV / S3）
+  BACKUP_ENABLED: false,
+  BACKUP_PROVIDER: 'webdav',
+  BACKUP_SCHEDULE: 'off',
+  BACKUP_HOUR: 3,
+  BACKUP_WEEKLY_DAY: 1,
+  BACKUP_RETENTION: 7,
+  BACKUP_INCLUDE_SECRETS: false,
+  WEBDAV_URL: '',
+  WEBDAV_USERNAME: '',
+  WEBDAV_PASSWORD: '',
+  WEBDAV_PATH: 'SubsTracker',
+  S3_ENDPOINT: '',
+  S3_REGION: 'auto',
+  S3_BUCKET: '',
+  S3_ACCESS_KEY_ID: '',
+  S3_SECRET_ACCESS_KEY: '',
+  S3_PREFIX: 'SubsTracker',
+  S3_FORCE_PATH_STYLE: true
 };
 
 async function getConfig(env) {
