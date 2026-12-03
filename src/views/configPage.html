@@ -759,8 +759,8 @@
                     <div class="flex items-center gap-2 flex-wrap">
                       <input type="hidden" id="cloudBackupScope" value="settings">
                       <div class="inline-flex rounded-md border border-gray-300 overflow-hidden">
-                        <button type="button" data-scope-for="cloudBackupScope" data-scope-value="data" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">数据</button>
-                        <button type="button" data-scope-for="cloudBackupScope" data-scope-value="settings" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">数据 + 设置</button>
+                        <button type="button" data-scope-for="cloudBackupScope" data-scope-value="data" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">数据</button>
+                        <button type="button" data-scope-for="cloudBackupScope" data-scope-value="settings" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">数据 + 设置</button>
                       </div>
                       <label class="inline-flex items-center cursor-pointer">
                         <input type="checkbox" id="cloudIncludeSecrets" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
@@ -775,8 +775,8 @@
                     <div class="text-xs font-medium text-gray-500 mb-2">存储目标</div>
                     <input type="hidden" id="backupProvider" value="webdav">
                     <div class="inline-flex rounded-md border border-gray-300 overflow-hidden">
-                      <button type="button" data-provider-value="webdav" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">WebDAV</button>
-                      <button type="button" data-provider-value="s3" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">S3 对象存储</button>
+                      <button type="button" data-provider-value="webdav" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">WebDAV</button>
+                      <button type="button" data-provider-value="s3" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">S3 对象存储</button>
                     </div>
 
                     <div id="webdavConfig" class="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-4">
@@ -941,8 +941,8 @@
                   <div class="flex items-center gap-2 flex-wrap">
                     <input type="hidden" id="localBackupScope" value="data">
                     <div class="inline-flex rounded-md border border-gray-300 overflow-hidden">
-                      <button type="button" data-scope-for="localBackupScope" data-scope-value="data" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">数据</button>
-                      <button type="button" data-scope-for="localBackupScope" data-scope-value="settings" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">数据 + 设置</button>
+                      <button type="button" data-scope-for="localBackupScope" data-scope-value="data" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">数据</button>
+                      <button type="button" data-scope-for="localBackupScope" data-scope-value="settings" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">数据 + 设置</button>
                     </div>
                     <label class="inline-flex items-center cursor-pointer">
                       <input type="checkbox" id="localIncludeSecrets" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
@@ -997,8 +997,8 @@
                   <i class="fas fa-undo text-indigo-500"></i>从备份恢复
                 </div>
                 <div class="inline-flex rounded-md border border-gray-300 overflow-hidden">
-                  <button type="button" data-restore-pane="file" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">本地文件</button>
-                  <button type="button" data-restore-pane="cloud" class="px-3 py-1.5 text-sm text-gray-600 bg-white hover:bg-gray-50 whitespace-nowrap">云端备份</button>
+                  <button type="button" data-restore-pane="file" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">本地文件</button>
+                  <button type="button" data-restore-pane="cloud" class="px-3 py-1.5 text-sm text-gray-600 bg-white whitespace-nowrap">云端备份</button>
                 </div>
               </div>
 
@@ -2108,7 +2108,7 @@
         const input = document.getElementById(group);
         if (!input) return;
         const value = input.value === 'settings' ? 'settings' : 'data';
-        paintButtons('[data-scope-for="' + group + '"]', 'data-scope-value', value, 'bg-indigo-600 text-white', 'bg-white text-gray-600');
+        paintButtons('[data-scope-for="' + group + '"]', 'data-scope-value', value, 'bg-indigo-600 text-white hover:bg-indigo-700', 'bg-white text-gray-600 hover:bg-gray-50');
         document.querySelectorAll('[data-scope-for="' + group + '"]').forEach((btn) => {
           btn.addEventListener('click', () => {
             input.value = btn.getAttribute('data-scope-value');
@@ -2143,7 +2143,7 @@
         const isS3 = provider.value === 's3';
         if (webdavBox) webdavBox.classList.toggle('hidden', isS3);
         if (s3Box) s3Box.classList.toggle('hidden', !isS3);
-        paintButtons('[data-provider-value]', 'data-provider-value', isS3 ? 's3' : 'webdav', 'bg-indigo-600 text-white', 'bg-white text-gray-600');
+        paintButtons('[data-provider-value]', 'data-provider-value', isS3 ? 's3' : 'webdav', 'bg-indigo-600 text-white hover:bg-indigo-700', 'bg-white text-gray-600 hover:bg-gray-50');
       }
       window.__applyCloudBackupVisibility = applyVisibility;
       document.querySelectorAll('[data-provider-value]').forEach((btn) => {
@@ -2193,8 +2193,8 @@
       function paintRestorePane(src) {
         document.querySelectorAll('[data-restore-pane]').forEach((btn) => {
           const on = btn.getAttribute('data-restore-pane') === src;
-          ['bg-indigo-600', 'text-white'].forEach((cls) => btn.classList.toggle(cls, on));
-          ['bg-white', 'text-gray-600'].forEach((cls) => btn.classList.toggle(cls, !on));
+          ['bg-indigo-600', 'text-white', 'hover:bg-indigo-700'].forEach((cls) => btn.classList.toggle(cls, on));
+          ['bg-white', 'text-gray-600', 'hover:bg-gray-50'].forEach((cls) => btn.classList.toggle(cls, !on));
         });
         const filePane = document.getElementById('restorePaneFile');
         const cloudPane = document.getElementById('restorePaneCloud');
