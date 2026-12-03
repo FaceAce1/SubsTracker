@@ -23,8 +23,9 @@ const SECRET_FIELDS = [
   // 云端备份凭证
   'WEBDAV_PASSWORD',
   'S3_SECRET_ACCESS_KEY',
-  // 备份文件加密口令
-  'BACKUP_ENCRYPT_PASSWORD'
+  // 备份文件加密口令（云端 / 本地各自独立）
+  'CLOUD_BACKUP_ENCRYPT_PASSWORD',
+  'LOCAL_BACKUP_ENCRYPT_PASSWORD'
 ];
 
 export { SECRET_FIELDS };

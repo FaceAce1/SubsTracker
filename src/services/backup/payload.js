@@ -22,28 +22,71 @@ import { VERSION } from '../../core/version.js';
 export const BACKUP_FORMAT = 'substracker-backup';
 export const BACKUP_VERSION = 1;
 
+export const BACKUP_SCOPES = ['data', 'settings'];
+
 /** 永不导出/覆盖的字段 */
 export const NEVER_EXPORT_FIELDS = ['JWT_SECRET', 'ADMIN_PASSWORD'];
+
+/**
+ * 「设置」范围不参与备份的配置：云存储凭证、备份计划与备份自身配置。
+ * 避免恢复别的实例的备份时把当前备份通道/计划改掉。
+ */
+export const SETTINGS_EXCLUDED_FIELDS = [
+  'WEBDAV_URL',
+  'WEBDAV_USERNAME',
+  'WEBDAV_PASSWORD',
+  'WEBDAV_PATH',
+  'S3_ENDPOINT',
+  'S3_REGION',
+  'S3_BUCKET',
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
+  'S3_PREFIX',
+  'S3_FORCE_PATH_STYLE',
+  'BACKUP_ENABLED',
+  'BACKUP_PROVIDER',
+  'BACKUP_SCHEDULE',
+  'BACKUP_HOUR',
+  'BACKUP_WEEKLY_DAY',
+  'BACKUP_RETENTION',
+  'CLOUD_BACKUP_SCOPE',
+  'CLOUD_BACKUP_INCLUDE_SECRETS',
+  'CLOUD_BACKUP_ENCRYPT_PASSWORD',
+  'LOCAL_BACKUP_SCOPE',
+  'LOCAL_BACKUP_INCLUDE_SECRETS',
+  'LOCAL_BACKUP_ENCRYPT_PASSWORD'
+];
+
+/**
+ * @param {unknown} value
+ * @returns {'data'|'settings'}
+ */
+export function normalizeScope(value) {
+  return value === 'data' ? 'data' : 'settings';
+}
 
 /**
  * 构造可导出的配置副本
  *
  * @param {any} config
+ * @param {'data'|'settings'} scope
  * @param {boolean} includeSecrets
  */
-export function buildExportConfig(config, includeSecrets) {
+export function buildExportConfig(config, scope, includeSecrets) {
+  if (normalizeScope(scope) === 'data') return undefined;
+
   /** @type {Record<string, any>} */
-  const out = { ...config };
-  delete out.JWT_SECRET;
+  const out = {};
+  for (const [key, value] of Object.entries(config || {})) {
+    if (key === 'JWT_SECRET' || SETTINGS_EXCLUDED_FIELDS.includes(key)) continue;
+    out[key] = value;
+  }
 
   if (!includeSecrets) {
     delete out.ADMIN_PASSWORD;
     for (const key of SECRET_FIELDS) {
       if (key in out) out[key] = '';
     }
-  } else {
-    // 即使含密钥，也不导出 JWT_SECRET
-    delete out.JWT_SECRET;
   }
 
   return out;
@@ -53,10 +96,11 @@ export function buildExportConfig(config, includeSecrets) {
  * 构建完整备份对象
  *
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
- * @param {{ includeSecrets?: boolean, now?: Date }} [options]
+ * @param {{ scope?: 'data'|'settings', includeSecrets?: boolean, now?: Date }} [options]
  */
 export async function buildBackupPayload(env, options = {}) {
-  const includeSecrets = options.includeSecrets === true;
+  const scope = normalizeScope(options.scope);
+  const includeSecrets = scope === 'settings' && options.includeSecrets === true;
   const exportedAt = (options.now instanceof Date ? options.now : new Date()).toISOString();
 
   const config = await getConfig(env);
@@ -80,17 +124,24 @@ export async function buildBackupPayload(env, options = {}) {
     return rest;
   });
 
-  return {
+  /** @type {Record<string, any>} */
+  const payload = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     appVersion: VERSION,
     exportedAt,
+    scope,
     includeSecrets,
-    config: buildExportConfig(config, includeSecrets),
     categories,
     subscriptions: cleanSubs,
     reminderRules
   };
+
+  if (scope === 'settings') {
+    payload.config = buildExportConfig(config, scope, includeSecrets);
+  }
+
+  return payload;
 }
 
 /**
@@ -157,6 +208,7 @@ function mergeConfig(current, incoming, includeSecrets) {
 
   for (const [key, value] of Object.entries(incoming)) {
     if (NEVER_EXPORT_FIELDS.includes(key) || key === 'JWT_SECRET') continue;
+    if (SETTINGS_EXCLUDED_FIELDS.includes(key)) continue;
 
     if (SECRET_FIELDS.includes(key) || key === 'ADMIN_PASSWORD') {
       if (!includeSecrets) continue;
@@ -193,17 +245,20 @@ function backupError(message, status = 400) {
  *
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
  * @param {any} rawBackup
- * @param {{ mode?: 'merge'|'replace', includeSecrets?: boolean }} [options]
+ * @param {{ mode?: 'merge'|'replace' }} [options]
  */
 export async function applyBackupPayload(env, rawBackup, options = {}) {
   const mode = options.mode === 'replace' ? 'replace' : 'merge';
-  const includeSecrets = options.includeSecrets === true;
 
   const validated = validateBackup(rawBackup);
   if (!validated.ok) {
     throw backupError(/** @type {any} */ (validated).message, 400);
   }
   const backup = /** @type {any} */ (validated).backup;
+
+  // 范围与是否含密钥以备份文件自身记录为准，避免请求侧越权覆盖
+  const scope = backup.scope === 'data' ? 'data' : 'settings';
+  const includeSecrets = scope === 'settings' && backup.includeSecrets === true;
 
   // 先写订阅/规则，再写配置：避免配置已改但数据半残
   const incomingSubs = backup.subscriptions.filter((s) => s && typeof s.id === 'string' && s.id);
@@ -263,9 +318,9 @@ export async function applyBackupPayload(env, rawBackup, options = {}) {
     }
   }
 
-  // 配置放最后
-  const currentConfig = await getConfig(env);
-  if (backup.config && typeof backup.config === 'object') {
+  // 配置放最后；「数据」范围不写设置
+  if (scope === 'settings' && backup.config && typeof backup.config === 'object') {
+    const currentConfig = await getConfig(env);
     const merged = mergeConfig(currentConfig, backup.config, includeSecrets);
     await setConfig(env, merged);
   }
@@ -275,7 +330,8 @@ export async function applyBackupPayload(env, rawBackup, options = {}) {
     subscriptions: importedSubs,
     reminderRules: importedRules,
     categories: Array.isArray(backup.categories) ? backup.categories.length : 0,
-    configRestored: !!backup.config,
-    secretsApplied: includeSecrets
+    configRestored: scope === 'settings' && !!backup.config,
+    secretsApplied: includeSecrets,
+    scope
   };
 }

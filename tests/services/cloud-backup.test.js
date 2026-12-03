@@ -261,8 +261,10 @@ describe('runCloudBackup', () => {
     expect(payload.subscriptions).toHaveLength(1);
     expect(payload.includeSecrets).toBe(false);
     expect(payload.config.TG_BOT_TOKEN).toBe('');
-    // 云端凭证同样不外泄
-    expect(payload.config.WEBDAV_PASSWORD).toBe('');
+    // 云端凭证属于「设置」排除项，不进备份
+    expect(payload.config.WEBDAV_PASSWORD).toBeUndefined();
+    expect(payload.config.WEBDAV_URL).toBeUndefined();
+    expect(payload.config.BACKUP_RETENTION).toBeUndefined();
 
     const state = await env.SUBSCRIPTIONS_KV.get('cloud_backup_state', 'json');
     expect(state.lastStatus).toBe('success');
@@ -270,14 +272,43 @@ describe('runCloudBackup', () => {
     expect(state.lastProvider).toBe('webdav');
   });
 
-  it('WebDAV：开启 includeSecrets 时写入 Token', async () => {
-    await seedConfig({ BACKUP_PROVIDER: 'webdav', BACKUP_INCLUDE_SECRETS: true });
+  it('WebDAV：设置加密密码并开启 includeSecrets 时写入 Token', async () => {
+    await seedConfig({
+      BACKUP_PROVIDER: 'webdav',
+      CLOUD_BACKUP_SCOPE: 'settings',
+      CLOUD_BACKUP_INCLUDE_SECRETS: true,
+      CLOUD_BACKUP_ENCRYPT_PASSWORD: 'backup-pass-123'
+    });
+    let uploaded = '';
+    const { calls } = installFetchMock({
+      PUT: ({ body }) => {
+        uploaded = String(body);
+        return new Response('', { status: 201 });
+      }
+    });
+    const result = await runCloudBackup(env, { trigger: 'manual' });
+    expect(result.encrypted).toBe(true);
+    expect(uploaded).not.toContain('super-secret-token');
+    const envelope = JSON.parse(uploaded);
+    expect(envelope.format).toBe('substracker-backup-encrypted');
+    expect(calls.some((call) => call.method === 'PUT')).toBe(true);
+  });
+
+  it('数据范围：不导出 config', async () => {
+    await seedConfig({ BACKUP_PROVIDER: 'webdav', CLOUD_BACKUP_SCOPE: 'data' });
+    await subRepo.save(env, {
+      id: 's1',
+      name: 'Netflix',
+      expiryDate: '2026-08-01T00:00:00.000Z',
+      isActive: true
+    });
     const { calls } = installFetchMock();
     await runCloudBackup(env, { trigger: 'manual' });
     const put = calls.find((call) => call.method === 'PUT');
     const payload = JSON.parse(put.body);
-    expect(payload.includeSecrets).toBe(true);
-    expect(payload.config.TG_BOT_TOKEN).toBe('super-secret-token');
+    expect(payload.scope).toBe('data');
+    expect(payload.config).toBeUndefined();
+    expect(payload.subscriptions).toHaveLength(1);
   });
 
   it('超出保留份数时删除最旧备份（S3）', async () => {
@@ -434,17 +465,25 @@ describe('定时备份', () => {
 });
 
 describe('加密备份（AES-256-GCM）', () => {
-  it('开启加密但没设密码时直接报错', async () => {
-    await seedConfig({ BACKUP_ENCRYPT: true, BACKUP_ENCRYPT_PASSWORD: '' });
+  it('没设密码时不加密，直接上传明文', async () => {
+    await seedConfig({ CLOUD_BACKUP_ENCRYPT_PASSWORD: '' });
+    const { calls } = installFetchMock();
+    const result = await runCloudBackup(env, { trigger: 'manual' });
+    expect(result.encrypted).toBe(false);
+    const put = calls.find((call) => call.method === 'PUT');
+    expect(JSON.parse(put.body).format).toBe('substracker-backup');
+  });
+
+  it('包含密钥但没设密码 → 拒绝执行', async () => {
+    await seedConfig({ CLOUD_BACKUP_SCOPE: 'settings', CLOUD_BACKUP_INCLUDE_SECRETS: true });
     installFetchMock();
-    await expect(runCloudBackup(env, { trigger: 'manual' })).rejects.toThrow(/加密密码/);
+    await expect(runCloudBackup(env, { trigger: 'manual' })).rejects.toThrow(/密码/);
   });
 
   it('上传内容是加密信封，且恢复时用保存的密码解密', async () => {
     await seedConfig({
       BACKUP_PROVIDER: 'webdav',
-      BACKUP_ENCRYPT: true,
-      BACKUP_ENCRYPT_PASSWORD: 'backup-pass-123',
+      CLOUD_BACKUP_ENCRYPT_PASSWORD: 'backup-pass-123',
       BACKUP_RETENTION: 2
     });
 
@@ -479,7 +518,7 @@ describe('加密备份（AES-256-GCM）', () => {
   });
 
   it('密码不对时恢复失败并提示密码问题', async () => {
-    await seedConfig({ BACKUP_ENCRYPT: true });
+    await seedConfig({ CLOUD_BACKUP_ENCRYPT_PASSWORD: 'backup-pass-123' });
     const { encryptBackupText } = await import('../../src/services/backup/crypto.js');
     const envelope = await encryptBackupText('{"format":"substracker-backup","subscriptions":[]}', 'right-pass');
 

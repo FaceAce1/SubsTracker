@@ -182,16 +182,34 @@ async function handleUpdateConfig(request, env) {
       BACKUP_HOUR: pickInt(newConfig, 'BACKUP_HOUR', config.BACKUP_HOUR ?? 3, 0, 23),
       BACKUP_WEEKLY_DAY: pickInt(newConfig, 'BACKUP_WEEKLY_DAY', config.BACKUP_WEEKLY_DAY ?? 1, 1, 7),
       BACKUP_RETENTION: pickInt(newConfig, 'BACKUP_RETENTION', config.BACKUP_RETENTION ?? 7, 1, 60),
-      BACKUP_INCLUDE_SECRETS: pickBoolean(
+      CLOUD_BACKUP_SCOPE:
+        newConfig.CLOUD_BACKUP_SCOPE === 'data' || newConfig.CLOUD_BACKUP_SCOPE === 'settings'
+          ? newConfig.CLOUD_BACKUP_SCOPE
+          : config.CLOUD_BACKUP_SCOPE || 'settings',
+      CLOUD_BACKUP_INCLUDE_SECRETS: pickBoolean(
         newConfig,
-        'BACKUP_INCLUDE_SECRETS',
-        config.BACKUP_INCLUDE_SECRETS
+        'CLOUD_BACKUP_INCLUDE_SECRETS',
+        config.CLOUD_BACKUP_INCLUDE_SECRETS
       ),
-      BACKUP_ENCRYPT: pickBoolean(newConfig, 'BACKUP_ENCRYPT', config.BACKUP_ENCRYPT),
-      BACKUP_ENCRYPT_PASSWORD: mergeSecretField(
+      CLOUD_BACKUP_ENCRYPT_PASSWORD: mergeSecretField(
         config,
         newConfig,
-        'BACKUP_ENCRYPT_PASSWORD',
+        'CLOUD_BACKUP_ENCRYPT_PASSWORD',
+        clearSecretFields
+      ),
+      LOCAL_BACKUP_SCOPE:
+        newConfig.LOCAL_BACKUP_SCOPE === 'data' || newConfig.LOCAL_BACKUP_SCOPE === 'settings'
+          ? newConfig.LOCAL_BACKUP_SCOPE
+          : config.LOCAL_BACKUP_SCOPE || 'data',
+      LOCAL_BACKUP_INCLUDE_SECRETS: pickBoolean(
+        newConfig,
+        'LOCAL_BACKUP_INCLUDE_SECRETS',
+        config.LOCAL_BACKUP_INCLUDE_SECRETS
+      ),
+      LOCAL_BACKUP_ENCRYPT_PASSWORD: mergeSecretField(
+        config,
+        newConfig,
+        'LOCAL_BACKUP_ENCRYPT_PASSWORD',
         clearSecretFields
       ),
       WEBDAV_URL: pickString(newConfig, 'WEBDAV_URL', config.WEBDAV_URL || ''),

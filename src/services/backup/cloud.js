@@ -32,9 +32,9 @@ export const CLOUD_BACKUP_FIELDS = [
   'BACKUP_HOUR',
   'BACKUP_WEEKLY_DAY',
   'BACKUP_RETENTION',
-  'BACKUP_INCLUDE_SECRETS',
-  'BACKUP_ENCRYPT',
-  'BACKUP_ENCRYPT_PASSWORD',
+  'CLOUD_BACKUP_SCOPE',
+  'CLOUD_BACKUP_INCLUDE_SECRETS',
+  'CLOUD_BACKUP_ENCRYPT_PASSWORD',
   'WEBDAV_URL',
   'WEBDAV_USERNAME',
   'WEBDAV_PASSWORD',
@@ -215,21 +215,24 @@ async function pruneCloudBackups(env, config, provider) {
 export async function runCloudBackup(env, options = {}) {
   const config = mergeCloudBackupOverrides(await getConfig(env), options.overrides);
   const provider = providerOf(config);
-  const includeSecrets = config.BACKUP_INCLUDE_SECRETS === true;
-  const encrypt = config.BACKUP_ENCRYPT === true;
+  const scope = config.CLOUD_BACKUP_SCOPE === 'data' ? 'data' : 'settings';
+  const includeSecrets = scope === 'settings' && config.CLOUD_BACKUP_INCLUDE_SECRETS === true;
+  const password =
+    typeof config.CLOUD_BACKUP_ENCRYPT_PASSWORD === 'string' ? config.CLOUD_BACKUP_ENCRYPT_PASSWORD : '';
+  const encrypt = password.length > 0;
   const trigger = options.trigger || 'manual';
   const now = options.now instanceof Date ? options.now : new Date();
 
   try {
-    const payload = await buildBackupPayload(env, { includeSecrets, now });
+    if (includeSecrets && !encrypt) {
+      throw backupError('备份包含密钥时请先设置云端备份密码（留空即明文上传）', 400);
+    }
+    const payload = await buildBackupPayload(env, { scope, includeSecrets, now });
     const fileName = buildBackupFileName(config, now);
     let body = JSON.stringify(payload, null, 2);
 
     if (encrypt) {
-      if (!config.BACKUP_ENCRYPT_PASSWORD) {
-        throw backupError('已开启备份加密，请先在配置页设置加密密码', 400);
-      }
-      body = await encryptBackupText(body, config.BACKUP_ENCRYPT_PASSWORD);
+      body = await encryptBackupText(body, password);
     }
 
     let file;
@@ -264,6 +267,8 @@ export async function runCloudBackup(env, options = {}) {
       size: body.length,
       at: payload.exportedAt,
       trigger,
+      scope,
+      includeSecrets,
       encrypted: encrypt,
       pruned
     };
@@ -333,7 +338,10 @@ export async function restoreFromCloudBackup(env, options) {
   let encrypted = false;
   if (isEncryptedBackup(backup)) {
     encrypted = true;
-    const password = String(options.password || '') || config.BACKUP_ENCRYPT_PASSWORD || '';
+    const password =
+      String(options.password || '') ||
+      (typeof config.CLOUD_BACKUP_ENCRYPT_PASSWORD === 'string' ? config.CLOUD_BACKUP_ENCRYPT_PASSWORD : '');
+    if (!password) throw backupError('该备份已加密，请输入云端备份密码', 400);
     const plaintext = await decryptBackupText(backup, password);
     try {
       backup = JSON.parse(plaintext);
@@ -342,10 +350,7 @@ export async function restoreFromCloudBackup(env, options) {
     }
   }
 
-  const stats = await applyBackupPayload(env, backup, {
-    mode: options.mode,
-    includeSecrets: options.includeSecrets === true
-  });
+  const stats = await applyBackupPayload(env, backup, { mode: options.mode });
 
   return { file: target.name, encrypted, ...stats };
 }
@@ -365,10 +370,18 @@ export async function getCloudBackupStatus(env) {
     hour: Number(config.BACKUP_HOUR) || 0,
     weeklyDay: Number(config.BACKUP_WEEKLY_DAY) || 1,
     retention: Number(config.BACKUP_RETENTION) || 7,
-    includeSecrets: config.BACKUP_INCLUDE_SECRETS === true,
-    encrypt: config.BACKUP_ENCRYPT === true,
+    scope: config.CLOUD_BACKUP_SCOPE === 'data' ? 'data' : 'settings',
+    includeSecrets: config.CLOUD_BACKUP_SCOPE !== 'data' && config.CLOUD_BACKUP_INCLUDE_SECRETS === true,
     encryptPasswordConfigured:
-      typeof config.BACKUP_ENCRYPT_PASSWORD === 'string' && config.BACKUP_ENCRYPT_PASSWORD.length > 0,
+      typeof config.CLOUD_BACKUP_ENCRYPT_PASSWORD === 'string' &&
+      config.CLOUD_BACKUP_ENCRYPT_PASSWORD.length > 0,
+    local: {
+      scope: config.LOCAL_BACKUP_SCOPE === 'settings' ? 'settings' : 'data',
+      includeSecrets: config.LOCAL_BACKUP_SCOPE === 'settings' && config.LOCAL_BACKUP_INCLUDE_SECRETS === true,
+      encryptPasswordConfigured:
+        typeof config.LOCAL_BACKUP_ENCRYPT_PASSWORD === 'string' &&
+        config.LOCAL_BACKUP_ENCRYPT_PASSWORD.length > 0
+    },
     webdav: {
       url: config.WEBDAV_URL || '',
       username: config.WEBDAV_USERNAME || '',

@@ -1,13 +1,16 @@
 // @ts-check
 /**
- * 配置与数据备份 / 恢复（HTTP 层）
+ * 配置与数据备份 / 恢复（HTTP 层，对应「本地备份」）
  *
- * GET  /api/backup?includeSecrets=0|1
- * POST /api/restore  body: { backup, mode: 'merge'|'replace', includeSecrets?: boolean }
+ * GET  /api/backup?scope=data|settings&includeSecrets=0|1
+ * POST /api/restore  body: { backup, mode: 'merge'|'replace', password?: string }
  *
  * 载荷的构建与落库在 services/backup/payload.js，云端备份（WebDAV / S3）复用同一份载荷。
+ * 本地备份密码取 LOCAL_BACKUP_ENCRYPT_PASSWORD：有密码即加密导出，留空即明文。
  */
-import { buildBackupPayload, applyBackupPayload } from '../../services/backup/payload.js';
+import { getConfig } from '../../data/config.js';
+import { applyBackupPayload, buildBackupPayload } from '../../services/backup/payload.js';
+import { decryptBackupText, encryptBackupText, isEncryptedBackup } from '../../services/backup/crypto.js';
 
 /**
  * @param {any} data
@@ -20,6 +23,18 @@ function json(data, status = 200) {
   });
 }
 
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/** substracker-backup-YYYYMMDD-HHmmss.json */
+function localFileName(now = new Date()) {
+  const stamp =
+    `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}` +
+    `-${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}`;
+  return `substracker-backup-${stamp}.json`;
+}
+
 /**
  * GET /api/backup
  *
@@ -29,19 +44,32 @@ function json(data, status = 200) {
 export async function handleExportBackup(request, env) {
   try {
     const url = new URL(request.url);
+    const scope = url.searchParams.get('scope') === 'data' ? 'data' : 'settings';
     const includeSecrets =
       url.searchParams.get('includeSecrets') === '1' ||
       url.searchParams.get('includeSecrets') === 'true';
 
-    const backup = await buildBackupPayload(env, { includeSecrets });
+    const config = await getConfig(env);
+    const password =
+      typeof config.LOCAL_BACKUP_ENCRYPT_PASSWORD === 'string' ? config.LOCAL_BACKUP_ENCRYPT_PASSWORD : '';
 
-    return new Response(JSON.stringify(backup, null, 2), {
+    if (includeSecrets && !password) {
+      return json({ success: false, message: '导出含密钥的备份前，请先设置本地备份加密密码' }, 400);
+    }
+
+    const backup = await buildBackupPayload(env, { scope, includeSecrets });
+    let body = JSON.stringify(backup, null, 2);
+    if (password) {
+      body = await encryptBackupText(body, password);
+    }
+
+    return new Response(body, {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="substracker-backup-${new Date()
-          .toISOString()
-          .slice(0, 10)}.json"`
+        'Content-Disposition': `attachment; filename="${localFileName()}"`,
+        'X-Backup-Encrypted': password ? '1' : '0',
+        'X-Backup-Scope': backup.scope
       }
     });
   } catch (error) {
@@ -68,12 +96,30 @@ export async function handleImportBackup(request, env) {
       return json({ success: false, message: '请求体不是合法 JSON' }, 400);
     }
 
-    // 兼容：body 直接是备份，或 { backup, mode, includeSecrets }
-    const rawBackup = body && body.backup ? body.backup : body;
+    // 兼容：body 直接是备份，或 { backup, mode, password }
+    let rawBackup = body && body.backup ? body.backup : body;
     const mode = body && body.mode === 'replace' ? 'replace' : 'merge';
-    const includeSecrets = !!(body && body.includeSecrets);
+    const requestPassword = body && typeof body.password === 'string' ? body.password : '';
 
-    const stats = await applyBackupPayload(env, rawBackup, { mode, includeSecrets });
+    if (isEncryptedBackup(rawBackup)) {
+      const config = await getConfig(env);
+      const password =
+        requestPassword ||
+        (typeof config.LOCAL_BACKUP_ENCRYPT_PASSWORD === 'string'
+          ? config.LOCAL_BACKUP_ENCRYPT_PASSWORD
+          : '');
+      if (!password) {
+        return json({ success: false, message: '该备份已加密，请输入解密密码' }, 400);
+      }
+      const plaintext = await decryptBackupText(rawBackup, password);
+      try {
+        rawBackup = JSON.parse(plaintext);
+      } catch {
+        return json({ success: false, message: '解密后的备份内容不是合法 JSON' }, 400);
+      }
+    }
+
+    const stats = await applyBackupPayload(env, rawBackup, { mode });
 
     return json({
       success: true,
